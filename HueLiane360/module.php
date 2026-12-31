@@ -235,8 +235,9 @@ class HueLiane360 extends IPSModule
                 if (!$this->GetValue('Running') && $this->GetValue('Power')) $this->ApplyFrame();
                 break;
             case 'Effect':
-                if (!in_array($Value,['rainbow','chase','lauflicht','pulse','solid','aurora','fire','ocean','custom'],true)) throw new Exception('Unbekannter Effekt');
-                $this->SetValue($Ident,$Value);break;
+                $effect=$this->NormalizeEffect((string)$Value);
+                if ($effect===null) throw new Exception('Unbekannter Effekt: '.(string)$Value);
+                $this->SetValue($Ident,$effect);break;
             case 'Speed': $this->SetValue($Ident,max(1,min(10,(int)$Value))); if ($this->GetValue('Running')) $this->SetTimerInterval('Animation',$this->Interval()); break;
             case 'Turbo':
                 if (!in_array((int)$Value,[1,2,4,6,10],true)) throw new Exception('Turbo: 1,2,4,6 oder 10');
@@ -605,12 +606,27 @@ class HueLiane360 extends IPSModule
         return ($animation['transition'] ?? 'smooth')==='smooth' ? 4 : 1;
     }
 
-    // IPSView/ältere Profile können den Effekt deutsch als 'lauflicht' liefern.
-    // Intern wird dafür dieselbe Lauflicht-Logik wie bei 'chase' verwendet.
+    // Akzeptiert sowohl die internen Effekt-IDs als auch deutsche Anzeigenamen.
+    // Intern werden alle Varianten auf eine einheitliche ID normalisiert.
+    private function NormalizeEffect(string $value): ?string
+    {
+        $value=mb_strtolower(trim($value));
+        $aliases=[
+            'regenbogen'=>'rainbow', 'rainbow'=>'rainbow',
+            'lauflicht'=>'chase', 'chase'=>'chase',
+            'pulsieren'=>'pulse', 'puls'=>'pulse', 'pulse'=>'pulse',
+            'dauerlicht'=>'solid', 'einfarbig'=>'solid', 'solid'=>'solid',
+            'aurora'=>'aurora', 'feuer'=>'fire', 'fire'=>'fire',
+            'ozean'=>'ocean', 'ocean'=>'ocean',
+            'eigene animation'=>'custom', 'eigene_animation'=>'custom', 'custom'=>'custom'
+        ];
+        return $aliases[$value] ?? null;
+    }
+
     private function CurrentEffect(): string
     {
-        $effect=(string)$this->GetValue('Effect');
-        return $effect==='lauflicht' ? 'chase' : $effect;
+        $effect=$this->NormalizeEffect((string)$this->GetValue('Effect'));
+        return $effect ?? 'solid';
     }
 
     private function Interval(): int
