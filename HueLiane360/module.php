@@ -235,7 +235,7 @@ class HueLiane360 extends IPSModule
                 if (!$this->GetValue('Running') && $this->GetValue('Power')) $this->ApplyFrame();
                 break;
             case 'Effect':
-                if (!in_array($Value,['rainbow','chase','pulse','solid','aurora','fire','ocean','custom'],true)) throw new Exception('Unbekannter Effekt');
+                if (!in_array($Value,['rainbow','chase','lauflicht','pulse','solid','aurora','fire','ocean','custom'],true)) throw new Exception('Unbekannter Effekt');
                 $this->SetValue($Ident,$Value);break;
             case 'Speed': $this->SetValue($Ident,max(1,min(10,(int)$Value))); if ($this->GetValue('Running')) $this->SetTimerInterval('Animation',$this->Interval()); break;
             case 'Turbo':
@@ -381,7 +381,7 @@ class HueLiane360 extends IPSModule
         $this->SetValue('CustomTransition','smooth');
         $this->SetValue('CustomPlayback','loop');
         $this->UpdateCustomProfile();
-        if ($this->GetValue('Running') && $this->GetValue('Effect')==='custom') $this->Stop();
+        if ($this->GetValue('Running') && $this->CurrentEffect()==='custom') $this->Stop();
     }
 
     private function CustomFrame(int $phase): array
@@ -499,7 +499,7 @@ class HueLiane360 extends IPSModule
 
     public function Start(): void
     {
-        if ($this->GetValue('Effect')==='custom') {
+        if ($this->CurrentEffect()==='custom') {
             $animations=$this->GetCustomAnimations();
             if (empty($animations[(string)$this->GetValue('CustomSlot')]['steps'])) throw new Exception('Eigene Animation enthält keine Schritte');
         }
@@ -520,10 +520,10 @@ class HueLiane360 extends IPSModule
     {
         if (!$this->GetValue('Running')) return;
         $phase=$this->ReadAttributeInteger('Phase');
-        $this->WriteAttributeInteger('Phase',$phase+($this->GetValue('Effect')==='custom' ? 1 : max(1,(int)$this->GetValue('Turbo'))));
+        $this->WriteAttributeInteger('Phase',$phase+($this->CurrentEffect()==='custom' ? 1 : max(1,(int)$this->GetValue('Turbo'))));
         try {
             $this->ApplyFrame($phase);
-            if ($this->GetValue('Effect')==='custom' && $this->CustomPlaybackFinished($phase)) {
+            if ($this->CurrentEffect()==='custom' && $this->CustomPlaybackFinished($phase)) {
                 $this->Stop(); // final frame stays illuminated; power remains on
             }
         }
@@ -539,7 +539,7 @@ class HueLiane360 extends IPSModule
         if ($phase<0) $phase=$this->ReadAttributeInteger('Phase');
         $n=5;
         if ($n<1 || $n>64) throw new Exception('Ungültige Kanalzahl');
-        $rgb=[];$effect=$this->GetValue('Running') ? $this->GetValue('Effect') : 'solid';
+        $rgb=[];$effect=$this->GetValue('Running') ? $this->CurrentEffect() : 'solid';
         $customColors=$effect==='custom' ? $this->CustomFrame($phase) : null;
         for ($i=0;$i<$n;$i++) {
             $base=$customColors!==null ? $customColors[$i] : $this->IntegerToRgb($this->GetValue('Color'.(($i%5)+1).'RGB'));
@@ -605,9 +605,17 @@ class HueLiane360 extends IPSModule
         return ($animation['transition'] ?? 'smooth')==='smooth' ? 4 : 1;
     }
 
+    // IPSView/ältere Profile können den Effekt deutsch als 'lauflicht' liefern.
+    // Intern wird dafür dieselbe Lauflicht-Logik wie bei 'chase' verwendet.
+    private function CurrentEffect(): string
+    {
+        $effect=(string)$this->GetValue('Effect');
+        return $effect==='lauflicht' ? 'chase' : $effect;
+    }
+
     private function Interval(): int
     {
-        if ($this->GetValue('Effect')==='custom') {
+        if ($this->CurrentEffect()==='custom') {
             // Speed 1: 5 seconds per step; speed 10: approx. 0.8 seconds per step.
             // Smooth mode uses four intermediate frames; hard mode one frame.
             // The bridge is protected by a minimum 200 ms request interval.
