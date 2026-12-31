@@ -15,7 +15,7 @@ class HueLiane360 extends IPSModule
         $this->RegisterVariableInteger('Speed', 'Geschwindigkeit (1–10)', '', 80);
         $this->RegisterVariableInteger('Turbo', 'Turbo (1,2,4,6,10)', '', 90);
         $this->RegisterVariableBoolean('Running', 'Animation läuft', '~Switch', 100);
-        $this->RegisterTimer('Animation', 0, 'HLI_Tick($_IPS["TARGET"]);');
+        $this->RegisterTimer('Animation', 0, 'IPS_RequestAction($_IPS["TARGET"], "AnimationTimer", true);');
         $this->RegisterAttributeInteger('Phase', 0);
         // Bis zu zehn benannte Szenen bleiben im Modul dauerhaft gespeichert.
         $this->RegisterAttributeString('SavedScenes', '{}');
@@ -117,6 +117,9 @@ class HueLiane360 extends IPSModule
     public function RequestAction($Ident, $Value): void
     {
         switch ($Ident) {
+            case 'AnimationTimer':
+                $this->Tick();
+                break;
             case 'CustomSlot':
                 $slot=(int)$Value;
                 if ($slot<1 || $slot>5) throw new Exception('Animationsplatz 1 bis 5');
@@ -582,12 +585,12 @@ class HueLiane360 extends IPSModule
             $base=$customColors!==null ? $customColors[$i] : $this->IntegerToRgb($this->GetValue('Color'.(($i%5)+1).'RGB'));
             if ($effect==='rainbow') $base=$this->HsvToRgb(fmod(($phase*8+$i*360/$n),360),1,1);
             if ($effect==='chase') {
-                // Ein heller Punkt wandert über die fünf Segmente.
-                // Die Nachbarzone bleibt schwach sichtbar; die übrigen
-                // Zonen behalten ihre eingestellten Farben sehr dunkel.
+                // Ein weißer Lichtpunkt wandert über die fünf Gradient-Segmente.
+                // Die übrigen Segmente behalten ihre eingestellten Grundfarben.
                 $distance=($i-($phase%$n)+$n)%$n;
-                $factor=$distance===0 ? 1.0 : ($distance===1 ? 0.18 : 0.045);
-                $base=array_map(fn($v)=>(int)round($v*$factor),$base);
+                if ($distance===0) {
+                    $base=[255,255,255];
+                }
             }
             if ($effect==='aurora') {
                 $wave=sin($phase*.13-$i*.9);
