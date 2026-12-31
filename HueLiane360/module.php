@@ -39,7 +39,9 @@ class HueLiane360 extends IPSModule
         for ($i=1;$i<=5;$i++) {
             $this->RegisterVariableInteger('Color'.$i.'RGB', 'Farbpunkt '.$i, '~HexColor', 50+$i);
         }
+        $this->RegisterVariableInteger('TotalColorRGB', 'Gesamtfarbe', '~HexColor', 60);
         $this->RegisterVariableInteger('OnColorRGB', 'Einschaltfarbe', '~HexColor', 65);
+        $this->RegisterVariableInteger('ColorTemperatureKelvin', 'Gesamtfarbtemperatur (Kelvin)', '', 66);
         $this->RegisterAttributeBoolean('IntegerColorsMigrated', false);
 
     }
@@ -90,6 +92,8 @@ class HueLiane360 extends IPSModule
         }
         for ($i=1;$i<=5;$i++) $this->EnableAction('Color'.$i.'RGB');
         $this->EnableAction('OnColorRGB');
+        $this->EnableAction('TotalColorRGB');
+        $this->EnableAction('ColorTemperatureKelvin');
         // Erst nach bestätigter Migration die alten String-Variablen löschen.
         // Integer-Variablen behalten dabei ihre IDs und Farbwerte.
         if ($this->ReadAttributeBoolean('IntegerColorsMigrated')) {
@@ -212,6 +216,23 @@ class HueLiane360 extends IPSModule
                 break;
             case 'OnColorRGB':
                 $this->SetValue('OnColorRGB', $this->ValidateColorInteger($Value));
+                break;
+            case 'TotalColorRGB':
+                $color=$this->ValidateColorInteger($Value);
+                $this->SetValue('TotalColorRGB',$color);
+                // Eine manuell gewählte Gesamtfarbe deaktiviert die Kelvin-Vorgabe.
+                $this->SetValue('ColorTemperatureKelvin',0);
+                for ($i=1;$i<=5;$i++) $this->SetValue('Color'.$i.'RGB',$color);
+                if (!$this->GetValue('Running') && $this->GetValue('Power')) $this->ApplyFrame();
+                break;
+            case 'ColorTemperatureKelvin':
+                $kelvin=(int)$Value;
+                if ($kelvin<2000 || $kelvin>6500) throw new Exception('Farbtemperatur muss zwischen 2000 und 6500 Kelvin liegen');
+                $color=$this->KelvinToRgbInteger($kelvin);
+                $this->SetValue('ColorTemperatureKelvin',$kelvin);
+                $this->SetValue('TotalColorRGB',$color);
+                for ($i=1;$i<=5;$i++) $this->SetValue('Color'.$i.'RGB',$color);
+                if (!$this->GetValue('Running') && $this->GetValue('Power')) $this->ApplyFrame();
                 break;
             case 'Effect':
                 if (!in_array($Value,['rainbow','chase','pulse','solid','aurora','fire','ocean','custom'],true)) throw new Exception('Unbekannter Effekt');
@@ -618,6 +639,25 @@ class HueLiane360 extends IPSModule
         if ($color<0 || $color>0xFFFFFF) throw new Exception('RGB-Farbwert außerhalb 0 bis 16777215');
         return $color;
     }
+    /** Approximiert eine Farbtemperatur in Kelvin als RGB-Farbe. */
+    private function KelvinToRgbInteger(int $kelvin): int
+    {
+        $temp=max(20.0,min(65.0,$kelvin/100.0));
+        if ($temp<=66.0) {
+            $red=255.0;
+            $green=99.4708025861*log($temp)-161.1195681661;
+            $blue=$temp<=19.0 ? 0.0 : 138.5177312231*log($temp-10.0)-305.0447927307;
+        } else {
+            $red=329.698727446*pow($temp-60.0,-0.1332047592);
+            $green=288.1221695283*pow($temp-60.0,-0.0755148492);
+            $blue=255.0;
+        }
+        $r=(int)round(max(0,min(255,$red)));
+        $g=(int)round(max(0,min(255,$green)));
+        $b=(int)round(max(0,min(255,$blue)));
+        return ($r<<16)|($g<<8)|$b;
+    }
+
     private function HexToInteger(string $hex, int $fallback): int
     {
         return preg_match('/^#[0-9a-fA-F]{6}$/D', $hex) ? hexdec(substr($hex,1)) : $fallback;
