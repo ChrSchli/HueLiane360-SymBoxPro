@@ -582,8 +582,11 @@ class HueLiane360 extends IPSModule
             $base=$customColors!==null ? $customColors[$i] : $this->IntegerToRgb($this->GetValue('Color'.(($i%5)+1).'RGB'));
             if ($effect==='rainbow') $base=$this->HsvToRgb(fmod(($phase*8+$i*360/$n),360),1,1);
             if ($effect==='chase') {
+                // Ein heller Punkt wandert über die fünf Segmente.
+                // Die Nachbarzone bleibt schwach sichtbar; die übrigen
+                // Zonen behalten ihre eingestellten Farben sehr dunkel.
                 $distance=($i-($phase%$n)+$n)%$n;
-                $factor=$distance===0?1.0:($distance===1?0.20:0.035);
+                $factor=$distance===0 ? 1.0 : ($distance===1 ? 0.18 : 0.045);
                 $base=array_map(fn($v)=>(int)round($v*$factor),$base);
             }
             if ($effect==='aurora') {
@@ -605,7 +608,9 @@ class HueLiane360 extends IPSModule
         foreach ($rgb as $c) $points[]=['color'=>['xy'=>$this->RgbToXy($c)]];
         $r=$this->Hue('PUT','/clip/v2/resource/light/'.rawurlencode($this->ReadPropertyString('LightID')),[
             'on'=>['on'=>true], 'dimming'=>['brightness'=>(int)$this->GetValue('Brightness')],
-            'gradient'=>['points'=>$points,'mode'=>$this->GetValue('GradientMode')]
+            // Lauflicht benötigt getrennte Zonen; andere Effekte verwenden
+            // weiterhin den vom Benutzer ausgewählten Gradient-Modus.
+            'gradient'=>['points'=>$points,'mode'=>$effect==='chase' ? 'segmented_palette' : $this->GetValue('GradientMode')]
         ]);
         if (!empty($r['errors'])) throw new Exception(json_encode($r['errors']));
     }
