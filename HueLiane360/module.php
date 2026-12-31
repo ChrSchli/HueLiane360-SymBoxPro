@@ -35,6 +35,12 @@ class HueLiane360 extends IPSModule
         $this->RegisterVariableString('SceneTitle', 'Szenenname', '', 120);
         $this->RegisterVariableBoolean('SceneSave', 'Szene speichern', '~Switch', 130);
         $this->RegisterVariableBoolean('SceneDelete', 'Szene löschen', '~Switch', 140);
+        // Farbvariablen und Migrationsattribut müssen in Create() registriert werden.
+        for ($i=1;$i<=5;$i++) {
+            $this->RegisterVariableInteger('Color'.$i.'RGB', 'Farbpunkt '.$i, '~HexColor', 50+$i);
+        }
+        $this->RegisterVariableInteger('OnColorRGB', 'Einschaltfarbe', '~HexColor', 65);
+        $this->RegisterAttributeBoolean('IntegerColorsMigrated', false);
 
     }
 
@@ -73,11 +79,7 @@ class HueLiane360 extends IPSModule
         $this->UpdateSceneProfile();
 
         // Integer-Identifikatoren aus Version 3 beibehalten; keine Typänderung.
-        for ($i=1;$i<=5;$i++) {
-            $this->RegisterVariableInteger('Color'.$i.'RGB', 'Farbpunkt '.$i, '~HexColor', 50+$i);
-        }
-        $this->RegisterVariableInteger('OnColorRGB', 'Einschaltfarbe', '~HexColor', 65);
-        $this->RegisterAttributeBoolean('IntegerColorsMigrated', false);
+        // Die Variablen und das Migrationsattribut wurden bereits in Create() registriert.
         if (!$this->ReadAttributeBoolean('IntegerColorsMigrated')) {
             for ($i=1;$i<=5;$i++) {
                 $old=$this->GetIDForIdent('Color'.$i)>0 ? $this->GetValue('Color'.$i) : '#FFFFFF';
