@@ -551,7 +551,13 @@ class HueLiane360 extends IPSModule
     {
         if (!$this->GetValue('Running')) return;
         $phase=$this->ReadAttributeInteger('Phase');
-        $this->WriteAttributeInteger('Phase',$phase+($this->CurrentEffect()==='custom' ? 1 : max(1,(int)$this->GetValue('Turbo'))));
+        // Lauflicht muss jeden der fünf Punkte nacheinander ansteuern.
+        // Turbo erhöht hier ausschließlich die Geschwindigkeit über das Timerintervall,
+        // nicht die Schrittweite (sonst kann Phase % 5 bei Turbo 10 stehen bleiben).
+        $phaseStep = in_array($this->CurrentEffect(), ['custom','chase'], true)
+            ? 1
+            : max(1, (int)$this->GetValue('Turbo'));
+        $this->WriteAttributeInteger('Phase', $phase + $phaseStep);
         try {
             $this->ApplyFrame($phase);
             if ($this->CurrentEffect()==='custom' && $this->CustomPlaybackFinished($phase)) {
