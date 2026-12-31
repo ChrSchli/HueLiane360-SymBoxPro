@@ -43,6 +43,9 @@ class HueLiane360 extends IPSModule
         $this->RegisterVariableInteger('OnColorRGB', 'Einschaltfarbe', '~HexColor', 65);
         $this->RegisterVariableInteger('ColorTemperatureKelvin', 'Gesamtfarbtemperatur (Kelvin)', '', 66);
         $this->RegisterAttributeBoolean('IntegerColorsMigrated', false);
+        // Normale Farbpunktwerte sichern, solange der Editor eigene Animationsschritte lädt.
+        $this->RegisterAttributeBoolean('CustomEditorActive', false);
+        $this->RegisterAttributeString('NormalColorsBackup', '[]');
 
     }
 
@@ -90,6 +93,8 @@ class HueLiane360 extends IPSModule
             $this->SetValue('OnColorRGB', $this->HexToInteger($this->GetIDForIdent('OnColor')>0 ? $this->GetValue('OnColor') : '#FFFFFF', 0xFFFFFF));
             $this->WriteAttributeBoolean('IntegerColorsMigrated', true);
         }
+        // Nach einem Modul-Update/Neustart keine Editorfarben als normale Effektfarben behalten.
+        $this->RestoreNormalColors();
         for ($i=1;$i<=5;$i++) $this->EnableAction('Color'.$i.'RGB');
         $this->EnableAction('OnColorRGB');
         $this->EnableAction('TotalColorRGB');
@@ -237,6 +242,7 @@ class HueLiane360 extends IPSModule
             case 'Effect':
                 $effect=$this->NormalizeEffect((string)$Value);
                 if ($effect===null) throw new Exception('Unbekannter Effekt: '.(string)$Value);
+                if ($effect!=='custom') $this->RestoreNormalColors();
                 $this->SetValue($Ident,$effect);break;
             case 'Speed': $this->SetValue($Ident,max(1,min(10,(int)$Value))); if ($this->GetValue('Running')) $this->SetTimerInterval('Animation',$this->Interval()); break;
             case 'Turbo':
@@ -336,10 +342,34 @@ class HueLiane360 extends IPSModule
         $a=$animations[(string)$this->GetValue('CustomSlot')] ?? [];
         $step=(int)$this->GetValue('CustomStep');
         if (!isset($a['steps'][(string)$step])) return;
+        if (!$this->ReadAttributeBoolean('CustomEditorActive')) {
+            $normalColors=[];
+            for ($i=1;$i<=5;$i++) $normalColors[]=(int)$this->GetValue('Color'.$i.'RGB');
+            $this->WriteAttributeString('NormalColorsBackup',json_encode($normalColors,JSON_THROW_ON_ERROR));
+            $this->WriteAttributeBoolean('CustomEditorActive',true);
+        }
         foreach ($a['steps'][(string)$step] as $i=>$color) {
             if ($i<5) $this->SetValue('Color'.($i+1).'RGB',$this->ValidateColorInteger($color));
         }
         if (!$this->GetValue('Running') && $this->GetValue('Power')) $this->ApplyFrame();
+    }
+
+    /**
+     * Stellt die normalen fünf Farbpunktwerte nach der Bearbeitung eigener
+     * Animationsschritte wieder her. Die bisherige IPSView-Editorbedienung
+     * über Color1RGB bis Color5RGB bleibt dadurch erhalten.
+     */
+    private function RestoreNormalColors(): void
+    {
+        if (!$this->ReadAttributeBoolean('CustomEditorActive')) return;
+        $colors=json_decode($this->ReadAttributeString('NormalColorsBackup'),true);
+        if (is_array($colors) && count($colors)===5) {
+            for ($i=1;$i<=5;$i++) {
+                $this->SetValue('Color'.$i.'RGB',$this->ValidateColorInteger($colors[$i-1]));
+            }
+        }
+        $this->WriteAttributeBoolean('CustomEditorActive',false);
+        $this->WriteAttributeString('NormalColorsBackup','[]');
     }
 
     public function SaveCustomStep(): void
